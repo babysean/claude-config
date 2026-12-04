@@ -2,7 +2,7 @@
 """진행.md 의 PR 한 절이 PR 을 올려도 되는 상태인지 검사한다.
 
 사용법: check_progress.py <진행.md> <번호>      (--self-test 로 자체 검사)
-테스트 표(로직 줄은 실패·통과 둘 다, 화면·설정 줄은 통과)와 명세 대조표에 빈칸·자리표시([...])가 없고,
+테스트 표(로직 줄은 실패·통과 둘 다, 화면·설정 줄은 통과 — 화면 줄은 `생략 — 사용자 지시: "원문"` 도 인정)와 명세 대조표에 빈칸·자리표시([...])가 없고,
 완료 증거가 1줄 이상이고, 로직 줄이 있으면 실패 칸에 커밋이 있고 지금 HEAD 로 `tdd.py verify` 가 통과했으면 0, 아니면 1.
 """
 import re, subprocess, sys
@@ -26,6 +26,7 @@ def table(sec, name):
             if l.strip().startswith('|') and not re.match(r'^\|[\s|:-]+\|$', l.strip())][1:]  # 머리줄 제외
 
 
+SKIP = re.compile(r'^생략 — 사용자 지시: "[^"]+"')  # 화면 줄만. 형님 원문 인용이 있어야 한다 (SKILL.md 8-4)
 MUTATION = re.compile(r'^변이:\s*\S.*→\s*FAILED\s+\S')
 
 
@@ -44,7 +45,7 @@ def check(text, n, head=None):
         case, kind, red, green = cells[:4]
         if not case or re.fullmatch(r'\[[^\]]*\]', case):
             fails.append(f'테스트 줄 이름 없음: {" | ".join(cells)}')
-        if not RUN.match(green):
+        if not RUN.match(green) and not (kind == '화면' and SKIP.match(green)):
             fails.append(f'통과 기록 없음: {case}')
         mutated = MUTATION.match(red)  # 앞 줄 구현으로 이미 충족된 줄: 변이 확인으로 대신 (SKILL.md 결정 규칙)
         if kind == '로직' and not mutated and not (RUN.match(red) and re.search(r'\([0-9a-f]{7,40}\)\s*$', red)):
@@ -97,6 +98,11 @@ def self_test():
     scr = ok.replace('| 로직 | `pytest a::t` → FAILED 200 != 401 (abc1234) |', '| 화면 | - |')
     assert check(scr.replace('- `tdd.py verify` → 로직 1줄 실패→통과 확인 (head 1234567)\n', ''), 1) == []  # 화면만이면 verify 불필요
     assert check(ok.replace('| 로직 |', '| 기타 |'), 1)                       # 종류 오타
+    skip = '생략 — 사용자 지시: "MVP 에서 확인, 올려"'
+    noverify = scr.replace('- `tdd.py verify` → 로직 1줄 실패→통과 확인 (head 1234567)\n', '')
+    assert check(noverify.replace('`pytest a::t` → passed (def5678)', skip), 1) == []      # 화면 줄 생략은 형님 원문이 있으면 통과
+    assert check(noverify.replace('`pytest a::t` → passed (def5678)', '생략 — 사용자 지시'), 1)  # 원문 없음
+    assert check(ok.replace('`pytest a::t` → passed (def5678)', skip), 1)                  # 로직 줄은 생략 불가
     mut = ok.replace('`pytest a::t` → FAILED 200 != 401 (abc1234)', '변이: a.py:9 만료 검사 삭제 → FAILED 200 != 401 (되돌림)')
     assert check(mut, 1, '1234567aaaa') == []                                 # 변이 확인은 실패 커밋 대신
     assert check(ok.replace('`pytest a::t` → FAILED 200 != 401 (abc1234)', '변이: 해 봄'), 1)  # FAILED 없음

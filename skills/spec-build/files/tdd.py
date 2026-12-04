@@ -104,7 +104,7 @@ def step(kind, path, n, case, files, msg, cmd):
     else:
         if code:
             sys.exit(f'통과 안 함 (exit {code}): {reason(out)} — 로그 tdd-logs/{n}-green.log')
-        sha = commit(files, msg, f'- {case} 통과', cwd)
+        sha = commit(files, msg, f'- {case} 통과\n- tdd-cwd: {rel}', cwd)
         set_cell(path, n, case, 3, f'`{cmd}` → passed ({sha})')
         print(f'통과 확인·커밋 {sha}')
 
@@ -125,7 +125,10 @@ def verify(path, n):
             if not cmd:
                 fails.append(f'{cells[0]}: 변이 줄인데 통과 칸에 명령 없음')
             else:
-                mutated.append((cells[0], cmd.group(1)))
+                # 통과 커밋에 적힌 폴더에서 돌린다. tdd-cwd 가 없는 옛 커밋이면 지금 폴더
+                sha = re.search(r'\(([0-9a-f]{7,40})\)\s*$', cells[3])
+                rel = sha and re.search(r'^- tdd-cwd: (.+)$', git('log', '-1', '--format=%B', sha.group(1), cwd=top, check=False), re.M)
+                mutated.append((cells[0], cmd.group(1), os.path.join(top, rel.group(1)) if rel else os.getcwd()))
             continue
         m = re.search(r'\(([0-9a-f]{7,40})\)\s*$', cells[2])
         if not m:
@@ -154,13 +157,13 @@ def verify(path, n):
         code, out = run(cmd, cwd, f'{n}-verify-green')
         if code:
             fails.append(f'{case}: HEAD 에서 통과하지 않음 (exit {code})')
-    for case, cmd in mutated:
-        code, out = run(cmd, os.getcwd(), f'{n}-verify-mutated')
+    for case, cmd, cwd in mutated:
+        code, out = run(cmd, cwd, f'{n}-verify-mutated')
         if code:
             fails.append(f'{case}: HEAD 에서 통과하지 않음 (exit {code})')
     for f in fails:
         print('실패:', f)
-    if fails or not checked:
+    if fails or not (checked or mutated):  # 변이 줄만 있는 PR(옮기기 먼저 한 경우)도 검증된 것으로 친다
         sys.exit('검증 실패' if fails else '검증할 로직 줄 없음')
     text = pathlib.Path(path).read_text(encoding='utf-8')
     extra = f', 변이 확인 {len(mutated)}줄 HEAD 통과' if mutated else ''
@@ -208,6 +211,14 @@ def self_test():
         assert bad('green', str(prog), '1', '1+1 → 2', '--files', 'add.py', '-m', 'x', '--', cmd)  # 통과 안 함
         assert bad('verify', str(prog), '1')                                                  # 커밋 안 된 변경
         sh('git', 'checkout', '--', 'add.py')
+        # 변이 줄: 하위 폴더에서 green 한 명령을 레포 루트에서 verify 해도 그 폴더에서 돈다 (2026-10-22 exit 4)
+        prog.write_text(prog.read_text().replace('### 완료 증거', '| 2+2 → 4 | 로직 | 변이: add.py → FAILED 0 != 4 (되돌림) | - |\n### 완료 증거'))
+        os.mkdir('sub')
+        pathlib.Path(d, 'sub', 't2.py').write_text('import sys; sys.path.insert(0, "..")\nfrom add import add\nassert add(2, 2) == 4\n')
+        os.chdir('sub')
+        assert not bad('green', str(prog), '1', '2+2 → 4', '--files', 't2.py', '-m', 'test: 2+2', '--', f'{sys.executable} t2.py')
+        os.chdir(d)
+        assert not bad('verify', str(prog), '1'), '변이 줄이 기록된 폴더가 아닌 현재 폴더에서 돌았음'
         assert subprocess.run(['git', 'branch', '--show-current'], cwd=d, capture_output=True,
                               text=True).stdout.strip() == 'feature/t'                       # 브랜치 복귀
     print('self-test 통과')

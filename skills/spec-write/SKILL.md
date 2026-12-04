@@ -129,4 +129,5 @@ description: 코드·설정·Claude 지침(.claude/·AGENTS.md)을 바꾸기 전
 ## 파일
 
 - `files/INDEX.md` — 파일 목록
+- `examples/놓치기쉬운-실패/` — `check.py` 를 통과한 실제 명세(변경형)와 구현계획
 - 고친 기록은 `notes.md`
