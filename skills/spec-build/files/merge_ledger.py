@@ -21,10 +21,11 @@ def merge(copy: str, main: str, numbers: list[str]) -> list[str]:
     src, dst = pathlib.Path(copy).read_text(), pathlib.Path(main).read_text()
     done = []
     for n in numbers:
-        new, old = section(src, n), section(dst, n)
+        new = section(src, n)
+        old = section(dst, n) if f"\n## {n}. " in dst else ""  # 메인에 없는 절(사본에서 새로 만든 PR)은 끝에 붙인다
         if "### 테스트" not in new:
             sys.exit(f"{n}번 절이 사본에서 비어 보임 — 옮기지 않음")
-        dst = dst.replace(old, new)
+        dst = dst.replace(old, new) if old else dst.rstrip("\n") + "\n" + new
         done.append(f"{n}번 절 {len(old.splitlines())} → {len(new.splitlines())} 줄")
     pathlib.Path(main).write_text(dst)
     return done
@@ -38,6 +39,9 @@ def self_test() -> None:
         merge(str(copy), str(main), ["1"])
         text = main.read_text()
         assert "새 1" in text and "옛 1" not in text, text
+        copy.write_text(copy.read_text() + "\n## 3. 다\n\n### 테스트\n새 3\n")
+        merge(str(copy), str(main), ["3"])
+        assert main.read_text().endswith("## 3. 다\n\n### 테스트\n새 3\n"), main.read_text()
         assert "남의 새 2" in text, "다른 절을 덮었다"
     print("self-test 통과")
 

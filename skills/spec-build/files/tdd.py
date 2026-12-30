@@ -145,6 +145,8 @@ def verify(path, n):
             fails.append(f'{cells[0]}: {sha} 본문에 tdd-cmd·tdd-cwd 없음')
             continue
         checked.append((cells[0], sha, cmd.group(1), os.path.join(top, rel.group(1))))
+    # 오래된 실패 커밋부터 — 마이그레이션이 앞으로만 오르게 (표 순서대로면 새 마이그레이션이 든 DB 로 옛 커밋을 돌려 실패, 12-11)
+    checked.sort(key=lambda c: int(git('rev-list', '--count', c[1], cwd=top)))
     try:
         for case, sha, cmd, cwd in checked:
             git('switch', '-q', '--detach', sha, cwd=top)
