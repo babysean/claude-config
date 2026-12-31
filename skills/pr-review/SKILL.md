@@ -35,9 +35,10 @@ gh api user --jq .login
    규칙과 기존 코드는 `git show origin/develop:<파일>` 로 읽는다. PR 이 규칙 파일을 고쳤어도 기준은 develop 것이다.
 3. `gh pr view <N> --json statusCheckRollup,mergeable,mergeStateStatus,reviews,headRefOid` — CI, 충돌, 다른 사람의 리뷰.
 4. 루미 판정은 MCP `review_status`(PR 번호, 읽은 커밋). 도구가 없으면 3의 `reviews` 에서 루미 리뷰를 보고, 다른 커밋의 것이면 그렇다고 적는다.
-5. 바뀐 파일을 develop 의 `.github/CODEOWNERS` 와 대조한다(마지막에 맞는 줄이 이긴다. 소유자가 없는 줄이면 대상 아님).
-   하나라도 소유자가 있으면 **코드 오너 승인이 필요하다**. 필수 승인 수가 0 이라는 이유로 「승인 필요 없음」이라고 하지 않는다.
-   저장소 관리자가 자기 PR 을 머지할 때만 예외다(`docs/agents/git-flow-detail.md`).
+5. 바뀐 파일을 develop 의 `.github/shared-paths.txt`(공용 영역 목록)와 대조한다. 뒤에 나온 줄이 이기고 `!` 줄은 제외다.
+   하나라도 걸리고 관리자(저장소 권한 admin)가 아닌 사람이 만들거나 push 했으면 **관리자 한 명의 승인이 필요하다**. 승인은 그 커밋에만 유효하다 — 새 커밋이 오면 다시 받는다.
+   관리자만 만들고 push 한 PR 은 대상이 아니다. 루미가 만든 PR 은 공용 영역이 아니어도 관리자 승인이 필요하다.
+   지금 상태는 읽은 커밋의 `rumi/review` 설명(「관리자 승인 대기」)으로 본다. 정본은 `docs/agents/git-flow-detail.md` 「develop」.
 6. 3의 `headRefOid` 가 읽은 커밋과 다르면 그 커밋으로 한 번 다시 모은다.
 
 바뀐 코드를 못 읽으면 멈춘다. 다른 것을 못 읽으면 그 항목을 「확인 못 함」으로 둔다.
@@ -83,7 +84,7 @@ gh api user --jq .login
 <이 판정이 무슨 뜻인지 한 문장>
 
 ### 머지까지 남은 것
-<CI · 충돌 · 루미 · 코드 오너 승인 · 열린 댓글>
+<CI · 충돌 · 루미 · 관리자 승인 · 열린 댓글>
 ```
 
 - 「지금」과 「이 PR 뒤」는 합쳐 3~5줄. 코드 이름은 뒤에 둔다. 어렵다고 하면 더 쉽게 다시 쓴다.
@@ -136,7 +137,7 @@ python3 ~/.claude/skills/pr-review/files/post_review.py <N> --head <읽은 커�
 | `stopped 올라갔는지 확인 못 함` | 같은 명령을 한 번 더 돌린다 |
 | 그 밖의 `stopped` | 이유를 알리고 멈춘다 |
 
-`머지 상태` 는 GitHub 이 답한 값이다. `blocked` 는 CI 나 승인 때문일 수도 있으니 「내 변경 요청이 막았다」고 단정하지 않는다.
+`머지 상태` 는 GitHub 이 답한 값이다. `blocked` 는 CI 나 승인 때문일 수도 있고, 관리자 승인은 루미가 반영할 때까지 1~2분 걸릴 수 있으니 「내 변경 요청이 막았다」고 단정하지 않는다.
 
 ## 파일
 
